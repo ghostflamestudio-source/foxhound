@@ -2674,10 +2674,25 @@ pub(crate) fn wide_run(jobs: Vec<Box<dyn FnOnce() + Send>>) {
     wide(jobs);
 }
 
+/// Experimental: avoid constructing the parallel job machinery when the
+/// work would run on the calling thread anyway. Off by default for A/B.
+fn wide_inline_small() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_WIDE_INLINE_SMALL").is_some_and(|v| v == "1"))
+}
+
 /// Calls `work` with every number under `n`, on the kept threads and on
 /// this one, the next number to whichever is free: for thousands of small
 /// pieces of work, where a job each ([`wide`]) is mostly the jobs' queue.
 pub(crate) fn wide_each(n: usize, work: impl Fn(usize) + Send + Sync + 'static) {
+    // wide() already executes a single job on this thread. Avoid its
+    // wrapper, shared counter and reference-counted work allocations.
+    if n <= 1 && wide_inline_small() {
+        if n == 1 {
+            work(0);
+        }
+        return;
+    }
     let next = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let work = Arc::new(work);
     let threads = (wide_threads() + 1).min(n);
@@ -2710,6 +2725,14 @@ pub(crate) fn wide_chunks(
     let chunk = chunk.max(1);
     let jobs_needed = first_n + second_n.div_ceil(chunk);
     if jobs_needed == 0 {
+        return;
+    }
+    if jobs_needed == 1 && wide_inline_small() {
+        if first_n == 1 {
+            first(0);
+        } else {
+            second(0, second_n);
+        }
         return;
     }
     let next_first = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -3072,6 +3095,34 @@ mod wide_tests {
                 });
             }
         });
+    }
+
+    /// Empty, single-item and mixed batches must cover each index once.
+    /// Run with both settings of VICTORY_WIDE_INLINE_SMALL in separate processes.
+    #[test]
+    fn indexed_work_covers_every_item() {
+        for n in [0usize, 1, 2, 129] {
+            let seen = Arc::new((0..n).map(|_| AtomicUsize::new(0)).collect::<Vec<_>>());
+            let counts = seen.clone();
+            super::wide_each(n, move |i| {
+                counts[i].fetch_add(1, Ordering::Relaxed);
+            });
+            assert!(seen.iter().all(|c| c.load(Ordering::Relaxed) == 1));
+        }
+        for (first_n, second_n, chunk) in [(0usize, 0usize, 0usize), (1, 0, 4), (0, 1, 0), (0, 7, 8), (0, 8, 8), (0, 9, 8), (1, 1, 8), (3, 129, 128)] {
+            let a = Arc::new((0..first_n).map(|_| AtomicUsize::new(0)).collect::<Vec<_>>());
+            let b = Arc::new((0..second_n).map(|_| AtomicUsize::new(0)).collect::<Vec<_>>());
+            let (aa, bb) = (a.clone(), b.clone());
+            super::wide_chunks(first_n, move |i| {
+                aa[i].fetch_add(1, Ordering::Relaxed);
+            }, second_n, chunk, move |start, end| {
+                assert!(start < end);
+                for c in &bb[start..end] {
+                    c.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+            assert!(a.iter().chain(b.iter()).all(|c| c.load(Ordering::Relaxed) == 1));
+        }
     }
 
     /// Copies cut into jobs copy every byte once: long ones, short ones
