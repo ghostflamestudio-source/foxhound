@@ -78,7 +78,8 @@ Earlier developer profiles indicated resource refresh, memory tracking and drive
 ### Phase C — further measured bottlenecks
 - [ ] Profile descriptor preparation, journal/guard contention and remaining serialized work.
 - [x] Implement optional pending texture retirement allocation reuse and regression test; no eviction policy changes.
-- [ ] Validate texture retirement reuse in Windows CI and measure if relevant.
+- [x] Validate texture retirement reuse in Windows CI.
+- [ ] Measure texture retirement reuse if relevant.
 - [ ] Investigate incremental texture eviction if long-session profiles justify it.
 - [ ] Investigate redundant memory copies, batching, cache reuse and GPU-side operations if measurements justify them.
 - [ ] Consider per-submission ownership and dependency-aware preparation only after establishing correctness invariants.
@@ -123,7 +124,11 @@ Acceptance: no known correctness regressions or crashes; measurable improvement 
 
 | 2026-12-02 | Standalone local recorder `f63fb415`, frame summary `8acada5c`, smoke test/artifact workflow `c67605cb` | Captures process CPU/RAM, logical CPU counters, optional GPU counters and existing local engine log. Windows smoke test pending; GPU path and overhead not tested on target. No engine changes. |
 
-**Current task:** Establish target-PC gameplay baseline using the successfully compiled artifact with the experimental worker switch disabled. Read [BASELINE.md](tools/cpu-headroom/BASELINE.md) for recording instructions. No real GAPS log or target-machine FPS measurements yet. The offline interval model remains unintegrated. Next actionable task: inspect Windows CI for the texture retirement regression test, standalone recorder smoke test and package. Retain both successful artifacts; record a repeatable authorized workload baseline and compare each of the three experiments separately. Do not integrate sparse refreshes until actual profiling supports them. The workspace policy failure remains open.
+| 2026-12-02 | [Windows validation run 46869304001](https://github.com/ghostflamestudio-source/foxhound/actions/runs/46869304001), revision a71f24e9 | Passed texture retirement tests, recorder smoke test, both builds; package 15598219277 and recorder 15597923286. Standard CI failed only the existing source-file size policy. No target FPS measured. |
+| 2026-12-02 | Synthetic scheduler benchmark workflow a9f35c7a | Three alternating A/B repetitions of existing ignored pass_overhead test, four workers, inline-small off; uploads timings and runner metadata. Runs on hosted Windows CPU, not target hardware. Timing results pending. Does not isolate inline-small or retirement reuse. |
+| 2026-12-02 | Source split 192f9ad1 | Extracted 13 host test modules and lower tests plus packing helpers. UTF-8 sizes host.rs 642401 and lower.rs 653994, both below 655360; policy unchanged. Compilation and full policy test pending. lower.rs has little headroom. No engine performance gains claimed. |
+
+**Current task:** Inspect CI on the newest branch revision; verify source split, full asset policy and synthetic benchmark logs. Keep verified package 15598219277 and recorder 15597923286 as controls until new builds pass. Then establish repeatable authorized target-PC baseline with all experimental switches disabled; measure the three experiments separately. No target FPS or actual GAPS measurements yet.
 
 ## 7. Required end-of-session update
 
