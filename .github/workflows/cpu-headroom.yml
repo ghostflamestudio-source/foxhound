@@ -41,6 +41,26 @@ jobs:
         run: cargo test --locked --release -p victory-gpu wide_tests -- --test-threads=1
       - name: Texture retirement storage tests
         run: cargo test --locked --release -p victory-gpu retired_reuse_preserves_order_and_capacity -- --test-threads=1
+      - name: Performance recorder smoke test
+        shell: powershell
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'recorder-smoke'
+          $log = Join-Path $env:RUNNER_TEMP 'recorder-synthetic.log'
+          'frame times: 30 frames, median 33.3 ms, p95 35.1, p99 40.0, longest 55.0; 1 over 50 ms, 0 over 100 ms' | Set-Content -LiteralPath $log
+          .\tools\cpu-headroom\record-performance.ps1 -ProcessId $PID -Seconds 4 -Interval 1 -OutputRoot $root -EngineLog $log -SkipGpu -Label smoke
+          $dir = Get-ChildItem -LiteralPath $root -Directory | Select-Object -First 1
+          $manifest = Get-Content -Raw -LiteralPath (Join-Path $dir.FullName 'manifest.json') | ConvertFrom-Json
+          $rows = @(Get-Content -LiteralPath (Join-Path $dir.FullName 'samples.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+          $summary = Get-Content -Raw -LiteralPath (Join-Path $dir.FullName 'frame-summary.json') | ConvertFrom-Json
+          if ($rows.Count -lt 1 -or $manifest.sample_count -ne $rows.Count -or $rows[0].process_working_bytes -le 0) { throw 'Invalid process samples' }
+          if ($summary.frames -ne 30 -or $summary.worst_window_p99_ms -ne 40 -or $summary.over_50ms -ne 1) { throw 'Invalid frame summary' }
+      - name: Upload standalone recorder
+        uses: actions/upload-artifact@v4
+        with:
+          name: foxhound-performance-recorder
+          path: tools/cpu-headroom/record-performance.ps1
+          if-no-files-found: error
+          retention-days: 7
       - name: Build diagnostic engine
         run: cargo build --locked --profile diag -p victory --features diagnostics
       - name: Build distribution package
