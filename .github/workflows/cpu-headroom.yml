@@ -39,6 +39,8 @@ jobs:
           VICTORY_WIDE_BATCH_COUNT: '1'
           VICTORY_WIDE_INLINE_SMALL: '1'
         run: cargo test --locked --release -p victory-gpu wide_tests -- --test-threads=1
+      - name: Texture retirement storage tests
+        run: cargo test --locked --release -p victory-gpu retired_reuse_preserves_order_and_capacity -- --test-threads=1
       - name: Build diagnostic engine
         run: cargo build --locked --profile diag -p victory --features diagnostics
       - name: Build distribution package
