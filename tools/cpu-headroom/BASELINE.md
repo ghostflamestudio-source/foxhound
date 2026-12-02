@@ -80,3 +80,19 @@ For synthetic tests, keep the first queue experiment disabled and compare separa
 Unset both variables after the tests. In any subsequent authorized workload benchmark, test baseline, batch-count only, inline-small only and both only after the individual cases pass. Keep the earlier successful artifact as the control. The benefit is hypothetical; frequency of small batches and allocation savings must be measured. Do not infer FPS gains from source inspection.
 
 Status at commit: source change and test committed; compilation, new tests and performance results pending.
+
+## Verified second Windows artifact
+
+- [Successful validation run 46865646875](https://github.com/ghostflamestudio-source/foxhound/actions/runs/46865646875), revision 53830f6d.
+- [Artifact 15595698189](https://github.com/ghostflamestudio-source/foxhound/actions/runs/46865646875/artifacts/15595698189), expires 2026-12-09.
+- Distribution ZIP SHA-256: 9E21138B4DF9A588749C007FDFEEAE7CE1F3ADEFFAEE9F7E4B5094D19D7DEA8B.
+- Python 9/9; worker tests 6/6 in each of four switch configurations (one ignored per configuration); diagnostic and distribution builds passed.
+- Standard CI still fails the upstream file-size policy; no measured performance improvement.
+
+## Experiment 04 — retain pending texture retirement storage
+
+Commit 8160ee95 changes the REPLACED queue processing in resource.rs let_go_idle. VICTORY_RETIRED_REUSE=1 uses Vec::extract_if to retain the allocation for pending resources and move only eligible entries into a separate collection. The same time/frame eligibility predicate is called once per entry. Both orderings and lock release before retiring are preserved. Default behavior is unchanged. Retained capacity may consume more small amounts of CPU memory after large bursts; measure before enabling permanently. This does not alter VRAM eviction eligibility, texture streaming quality or synchronization.
+
+Regression test retired_reuse_preserves_order_and_capacity checks mixed, none-ready, all-ready and empty cases. Workflow 99a76a5a adds it as a package build gate. Compile and test results pending. Compare separately with the other experimental switches disabled. Rollback: unset VICTORY_RETIRED_REUSE or set to 0. No measured gains.
+
+720p output is an acceptable initial authorized-workload milestone, with 30 rendered FPS target and occasional 25 FPS dips (40 ms) tolerated as an interim result, not a final acceptance guarantee. Record 1% lows/p99 frame times and visible stutter; preserve graphical correctness. Progress to 1080p after stability is demonstrated.
