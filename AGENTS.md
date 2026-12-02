@@ -4,12 +4,13 @@ Last updated: 2026-12-02. This is the living project record for the performance 
 
 ## 1. Mission and scope
 
-Improve the open-source Foxhound compatibility layer's CPU efficiency, frame pacing and memory overhead on ordinary gaming PCs. Preserve correct rendering and native title parallelism. Reduce work per frame before adding workers; use spare GPU capacity only where measured beneficial. Test using synthetic or otherwise authorized workloads; respect upstream licensing, asset policy and third-party rights. Do not add game binaries, proprietary assets, title-specific bypasses, credentials or unreviewed executables.
+Improve the open-source Foxhound compatibility layer for console-like local gameplay on ordinary gaming PCs. Prioritize stable frame pacing, correct rendering, reliable texture streaming, input responsiveness and stability over maximum FPS. Preserve native title parallelism and reduce CPU/memory overhead. Reduce work per frame before adding workers; use spare GPU capacity only where measured beneficial. Test using synthetic or otherwise authorized workloads; respect upstream licensing, asset policy and third-party rights. Do not add game binaries, proprietary assets, title-specific bypasses, credentials or unreviewed executables.
 
 Target machine:
 - Intel Core i5-11400F: 6 physical cores / 12 logical processors, AVX2.
 - NVIDIA RTX 3060 12 GB; 32 GB system RAM; 1080p display.
-- Goal: stable 30 rendered FPS, ideally more when affordable, with approximately 25–30% aggregate CPU headroom and sufficient GPU/RAM headroom for OBS and VTuber software.
+- Primary goal: stable 30 rendered FPS at 1080p output, with visual quality comparable to Xbox Series S in equivalent authorized workloads. Use the Series S configuration as a starting point; DLSS/FSR are optional if they preserve acceptable image quality. No frame generation required.
+- CPU/GPU headroom is a means to prevent stutter, not a fixed utilization target. Streaming, OBS and VTuber support are no longer project requirements (owner decision 2026-12-02).
 - 30 FPS means 33.33 ms frame time. Measure p95/p99 frame times and CPU time/frame, not only average FPS or total CPU percentage. Generated frames do not count toward rendered FPS.
 - These are targets, not measured achievements or guarantees. The user's earlier ~4 FPS observation was on another launcher/build, not a Foxhound baseline.
 
@@ -52,12 +53,15 @@ Earlier developer profiles indicated resource refresh, memory tracking and drive
 - [x] Create this persistent handover/checklist.
 - [x] Re-run Python tests on byte-identical copies of the current branch and record output.
 - [x] Verify Rust toolchain, workspace build instructions, diagnostic features and Windows prerequisites against the pinned source (documented; actual Windows availability pending).
-- [ ] Build an unchanged baseline on Windows; record toolchain, commit, driver and settings.
+- [x] Compile experimental Windows package and diagnostic engine in GitHub Actions; record validated revision and artifact.
+- [ ] Establish a baseline on the target Windows PC with the experimental switch disabled; record driver, settings and build revision.
 - [ ] Establish repeatable authorized benchmark workload and capture frame times, CPU, GPU, memory and thread data.
 - [ ] Capture GAPS diagnostics and analyze actual coverage; compare diagnostics-off runs for overhead.
-- [ ] Establish capture-off and capture-on baseline; store sanitized measurements.
+- [ ] Establish gameplay-only 1080p/30 FPS baseline, including texture loading, frame pacing and responsiveness; store sanitized measurements.
 
 ### Phase B — first performance experiments (current priority)
+- [x] Implement opt-in worker queue count batching and pass targeted Windows tests with both switch states.
+- [ ] Benchmark worker queue count batching on the target machine against its disabled state.
 - [ ] Test existing journal-lock switch and 2/3/4/6 memory-worker settings one at a time; record actual settings, correctness and CPU time/frame.
 - [ ] Decide whether sparse intervals are justified by measured coverage, copy volume and refresh cost; if not, record why and skip.
 - [x] Design offline bounded interval planning and synthetic tests for sparse, adjacent, overlapping, empty and overflow cases.
@@ -78,17 +82,17 @@ Earlier developer profiles indicated resource refresh, memory tracking and drive
 ### Phase D — validation and release
 - [ ] Run Rust tests, Windows build, relevant lint/format checks and repeatable regression benchmarks.
 - [ ] Test multiple workloads and long sessions; check output correctness, memory growth, stutter, hangs and crashes.
-- [ ] Validate streaming headroom with OBS and VTuber software; record dropped/skipped frames.
+- [ ] Validate console-like image quality, texture streaming, input responsiveness and sustained 30 FPS in representative authorized gameplay workloads, including transitions and long sessions.
 - [ ] Document final changes, measured gains, regressions, hardware coverage, known limits and rollback instructions.
 - [ ] Prepare reviewable PR; merge/release only after owner approval and validation.
 
 ## 5. Benchmark and acceptance protocol
 
-Read [experiment 01 instructions](tools/cpu-headroom/README.md). Use consistent workload, driver, warmed caches, render settings, FPS cap, capture conditions and duration. Include uncapped measurements where needed to reveal bottlenecks and capped 30 FPS measurements for headroom. Repeat each case at least three times when practical. Compare like-for-like results; report median and variation. Keep frame generation off for rendered performance comparisons.
+Read [experiment 01 instructions](tools/cpu-headroom/README.md). Use consistent workload, driver, warmed caches, render settings, FPS cap and duration. Test gameplay without streaming or background capture. Include uncapped measurements only where needed to reveal bottlenecks; prioritize capped 30 FPS frame pacing at 1080p output. Repeat each case at least three times when practical. Compare like-for-like results; report median and variation. Keep frame generation off for rendered performance comparisons.
 
-Record: revision, toolchain, driver, hardware, switches, workload identifier, duration, rendered FPS, median/p95/p99 frame time, CPU time/frame, per-thread CPU utilization and wait times, GPU frame time/utilization, VRAM, working set/commit memory, and capture dropped/skipped frames if relevant.
+Record: revision, toolchain, driver, hardware, switches, workload identifier, duration, rendered FPS, median/p95/p99 frame time, CPU time/frame, per-thread CPU utilization and wait times, GPU frame time/utilization, VRAM, working set/commit memory, texture defects, freezes, crashes, visible stutter and input responsiveness. Record profile and render/output resolution separately.
 
-Acceptance: no known correctness regressions or crashes; measurable improvement beyond run-to-run noise in targeted metric; no material unexplained degradation in other metrics. Headroom at the same output quality and rendered FPS matters more than peak FPS. If a change fails, revert or leave disabled and record the evidence. Never trade correctness for benchmark gains.
+Acceptance: no known correctness regressions or crashes; measurable improvement beyond run-to-run noise in targeted metric; no material unexplained degradation in other metrics. Stable 30 rendered FPS and visual correctness matter more than peak FPS. Investigate p95/p99 excursions above 33.33 ms rather than assuming average 30 FPS is sufficient. Do not accept missing textures, corrupted output or broken synchronization merely to meet the FPS target. If a change fails, revert or leave disabled and record the evidence. Never trade correctness for benchmark gains.
 
 ## 6. Session log and current handover
 
@@ -102,7 +106,11 @@ Acceptance: no known correctness regressions or crashes; measurable improvement 
 | 2026-12-02 | Engine experiment `c2c914b7`: `shadow.rs` worker queue batch count, opt-in `VICTORY_WIDE_BATCH_COUNT=1`; concurrent exactly-once regression test | Reviewed committed diff; Rust build and tests pending. No performance measured. |
 | 2026-12-02 | Windows validation workflow `d5085410`; internal [draft PR #1](https://github.com/ghostflamestudio-source/foxhound/pull/1); A/B instructions `b0574162` | Configured both switch states, diagnostics and distribution builds. No workflow runs returned when queried after opening PR; Actions may require enabling. No Rust tests or package verified. |
 
-**Current task:** Phase A — build the unchanged baseline on Windows and collect profiling evidence. Read [BASELINE.md](tools/cpu-headroom/BASELINE.md) for verified build commands and recording template. The offline Python interval model is a reference only: it has no engine integration and cannot establish GPU write/alias correctness or runtime speedups. No real GAPS log, Windows build, or target-machine measurements yet. Next actionable task: validate the Windows CI run (both worker switch states, package build) before target-machine baseline testing. The worker queue experiment does not alter resource dependencies, but needs concurrent correctness validation and a measured A/B comparison. Leave the switch disabled for baseline. Until actual GAPS data are available, do not select or integrate a sparse refresh policy.
+| 2026-12-02 | [Windows validation run 46860714277](https://github.com/ghostflamestudio-source/foxhound/actions/runs/46860714277), revision `b0c4a1c0` | Success: Python 9/9, worker tests 5/5 in each switch state (one ignored per state), diagnostic and distribution builds, artifact 15594941120. |
+| 2026-12-02 | [Standard CI run 46860714396](https://github.com/ghostflamestudio-source/foxhound/actions/runs/46860714396) | Both Clippy checks passed; GPU crate 620 passed, 38 ignored. Workspace asset-policy test failed on two unchanged upstream oversized Rust source files (`host.rs`, `lower.rs`); do not weaken the policy. |
+| 2026-12-02 | Owner revised goal to local console-like gameplay; no streaming | Updated objectives and acceptance criteria. Documentation only; no new engine behavior. |
+
+**Current task:** Establish target-PC gameplay baseline using the successfully compiled artifact with the experimental worker switch disabled. Read [BASELINE.md](tools/cpu-headroom/BASELINE.md) for recording instructions. No real GAPS log or target-machine FPS measurements yet. The offline interval model remains unintegrated. Next actionable task: record a repeatable authorized gameplay baseline, then compare the worker switch in isolation. Do not integrate sparse refreshes until actual profiling supports them. The workspace policy failure remains open.
 
 ## 7. Required end-of-session update
 
