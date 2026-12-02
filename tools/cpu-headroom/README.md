@@ -1,6 +1,6 @@
 # CPU headroom — experiment 01
 
-Goal: reduce CPU time per rendered frame and preserve headroom for other applications on a six-core, twelve-thread PC. This branch is experimental; no engine speedup has yet been established.
+Goal: reduce CPU time per rendered frame to support stable, console-like local gameplay on a six-core, twelve-thread PC. Target 1080p output and 30 rendered FPS with correct textures and consistent pacing. No streaming requirement. This branch is experimental; no engine speedup has yet been established.
 
 ## Source findings
 
@@ -20,17 +20,18 @@ The reported MB are actually MiB. Results are unweighted medians of report avera
 
 ## Benchmark plan
 
-Hold scene, driver, warmed cache, settings, duration and capture settings constant. Disable frame generation when measuring rendered FPS. Repeat with background capture off and on separately.
+Hold authorized workload, driver, warmed cache, render settings, duration and FPS cap constant. Test with streaming and background capture off. Disable frame generation. Start from a Series S configuration at 1080p output; keep image quality comparable between A/B runs.
 
 | Case | Change relative to baseline |
 |---|---|
-| A | Unmodified defaults |
+| A | Defaults, experimental queue count disabled |
+| A2 | VICTORY_WIDE_BATCH_COUNT=1 only |
 | B | VICTORY_JOURNAL_SHORT=1 |
 | C | VICTORY_WIDE_THREADS=2 |
 | D | VICTORY_WIDE_THREADS=3 |
 | E | VICTORY_WIDE_THREADS=4 |
 | F | VICTORY_WIDE_THREADS=6 |
 
-Keep VICTORY_WIDE_SPIN=0 and VICTORY_PASSES_HOT=0 in all runs. Record rendered FPS, p95/p99 frame time, CPU time per frame, system CPU use, GPU use, commit memory and capture dropped/skipped frames.
+Keep VICTORY_WIDE_SPIN=0 and VICTORY_PASSES_HOT=0 in all runs. Record rendered FPS, p95/p99 frame time, CPU time per frame, system CPU use, GPU use, commit memory, texture defects, responsiveness, freezes and crashes. Target 33.33 ms frame pacing; report excursions rather than average FPS alone.
 
 If coverage savings are substantial, prototype bounded intervals per copy, serialize same-copy updates, preserve write and alias boundaries, and test dense, sparse, overlapping and write-interleaved cases. Do not alter synchronization until correctness tests and measurements justify it.
