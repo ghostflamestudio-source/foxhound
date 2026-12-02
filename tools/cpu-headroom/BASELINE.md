@@ -39,3 +39,19 @@ Record a new row for each run, including failed runs. Keep logs locally and publ
 | Pending | | | | | | | | | | | |
 
 First run unchanged engine, warmed caches, fixed workload. Then collect a diagnostic run separately. See README.md in this folder for the experiment matrix. If the evidence does not support sparse ranges, stop pursuing them and profile the next measured cost.
+
+## Experiment 02 — worker queue accounting
+
+Commit c2c914b7 changes only the worker queue's count publication. The default is the original per-job path; VICTORY_WIDE_BATCH_COUNT=1 opts into a single atomic add per batch. The job queue, completion condition variable and wake policy are unchanged. This removes enqueue-side atomic operations, not all worker synchronization.
+
+The fork's draft PR #1 is the CI validation vehicle; do not merge it. If Actions is enabled, the CPU headroom Windows validation workflow tests both switch states in separate processes, compiles diagnostics and builds a source-only-engine test package (no third-party game data). Download a package only from a successful run on the expected branch/commit.
+
+For local synthetic validation, run from repository root in PowerShell:
+
+    $env:VICTORY_WIDE_BATCH_COUNT = '0'
+    cargo test --locked --release -p victory-gpu wide_tests -- --test-threads=1
+    $env:VICTORY_WIDE_BATCH_COUNT = '1'
+    cargo test --locked --release -p victory-gpu wide_tests -- --test-threads=1
+    Remove-Item Env:VICTORY_WIDE_BATCH_COUNT
+
+The upstream ignored pass_overhead benchmark can be run in separate processes with each setting using cargo test --locked --release -p victory-gpu pass_overhead -- --ignored --nocapture --test-threads=1. Repeat and compare; it is a synthetic scheduler benchmark, not an FPS prediction. Rollback: unset VICTORY_WIDE_BATCH_COUNT or set it to 0. Do not combine with other changes until isolated results are recorded.
