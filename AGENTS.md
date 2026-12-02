@@ -9,6 +9,7 @@ Improve the open-source Foxhound compatibility layer for console-like local game
 Target machine:
 - Intel Core i5-11400F: 6 physical cores / 12 logical processors, AVX2.
 - NVIDIA RTX 3060 12 GB; 32 GB system RAM; 1080p display.
+- Initial milestone: 720p output if necessary, targeting 30 rendered FPS with occasional dips to 25 FPS (40 ms); not a guarantee or final acceptance threshold.
 - Primary goal: stable 30 rendered FPS at 1080p output, with visual quality comparable to Xbox Series S in equivalent authorized workloads. Use the Series S configuration as a starting point; DLSS/FSR are optional if they preserve acceptable image quality. No frame generation required.
 - CPU/GPU headroom is a means to prevent stutter, not a fixed utilization target. Streaming, OBS and VTuber support are no longer project requirements (owner decision 2026-12-02).
 - 30 FPS means 33.33 ms frame time. Measure p95/p99 frame times and CPU time/frame, not only average FPS or total CPU percentage. Generated frames do not count toward rendered FPS.
@@ -69,12 +70,15 @@ Earlier developer profiles indicated resource refresh, memory tracking and drive
 - [ ] Implement and benchmark an isolated interval-planning prototype only after evidence supports it.
 - [ ] If justified, integrate with the full refresh/flush/ahead/write model behind a disabled-by-default switch; preserve same-copy update ordering.
 - [x] Implement a separate opt-in inline path for empty/single-piece batches in wide_each and wide_chunks; add coverage tests.
-- [ ] Validate inline-small and combined worker switch states in Windows CI; benchmark on target hardware.
+- [x] Validate inline-small and combined worker switch states in Windows CI.
+- [ ] Benchmark both worker experiments on target hardware.
 - [ ] Investigate adaptive worker scheduling and queue wake-up overhead; avoid oversubscription.
 - [ ] Compare correctness, rendered FPS, CPU work/frame, p95/p99 and memory; keep only changes that meet acceptance criteria.
 
 ### Phase C — further measured bottlenecks
 - [ ] Profile descriptor preparation, journal/guard contention and remaining serialized work.
+- [x] Implement optional pending texture retirement allocation reuse and regression test; no eviction policy changes.
+- [ ] Validate texture retirement reuse in Windows CI and measure if relevant.
 - [ ] Investigate incremental texture eviction if long-session profiles justify it.
 - [ ] Investigate redundant memory copies, batching, cache reuse and GPU-side operations if measurements justify them.
 - [ ] Consider per-submission ownership and dependency-aware preparation only after establishing correctness invariants.
@@ -114,7 +118,10 @@ Acceptance: no known correctness regressions or crashes; measurable improvement 
 
 | 2026-12-02 | Engine experiment 03 `7fe34260`, `shadow.rs` `wide_each` / `wide_chunks`, `VICTORY_WIDE_INLINE_SMALL=1`; workflow `84d0f713`; A/B instructions `816ec647` | Source and tests committed. Windows validation pending. No performance measured. First successful artifact remains the control. |
 
-**Current task:** Establish target-PC gameplay baseline using the successfully compiled artifact with the experimental worker switch disabled. Read [BASELINE.md](tools/cpu-headroom/BASELINE.md) for recording instructions. No real GAPS log or target-machine FPS measurements yet. The offline interval model remains unintegrated. Next actionable task: inspect the new Windows CI result for all four switch combinations; retain the first artifact for target-PC baseline testing. Then record a repeatable authorized gameplay baseline and compare the two experiments individually. Do not integrate sparse refreshes until actual profiling supports them. The workspace policy failure remains open.
+| 2026-12-02 | [Windows validation run 46865646875](https://github.com/ghostflamestudio-source/foxhound/actions/runs/46865646875), revision `53830f6d` | Success: Python 9/9, worker tests 6/6 in all four configurations (one ignored each), both builds and artifact 15595698189. Standard CI still fails unchanged upstream file-size policy. |
+| 2026-12-02 | Experiment 04 `8160ee95`, `resource.rs` `let_go_idle` pending retirement storage reuse, `VICTORY_RETIRED_REUSE=1`; workflow `99a76a5a`; docs `c850e005` | Source and regression test committed; Windows validation pending. Retains pending capacity; no eligibility or synchronization change. No speedup measured. |
+
+**Current task:** Establish target-PC gameplay baseline using the successfully compiled artifact with the experimental worker switch disabled. Read [BASELINE.md](tools/cpu-headroom/BASELINE.md) for recording instructions. No real GAPS log or target-machine FPS measurements yet. The offline interval model remains unintegrated. Next actionable task: inspect Windows CI for the new texture retirement regression test and package. Retain both successful artifacts; record a repeatable authorized workload baseline and compare each of the three experiments separately. Do not integrate sparse refreshes until actual profiling supports them. The workspace policy failure remains open.
 
 ## 7. Required end-of-session update
 
