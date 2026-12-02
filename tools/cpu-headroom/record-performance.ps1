@@ -121,6 +121,42 @@ try {
             $manifest['engine_log'] = 'engine.log; full local snapshot, may include times outside sampling interval'
         } catch { $manifest['engine_log_error'] = $_.Exception.Message }
     }
+    # Each line summarizes a window, not individual frames. Do not
+    # combine window percentiles into a claimed whole-run percentile.
+    if ($manifest.Contains('engine_log')) {
+        try {
+            $windows = New-Object 'System.Collections.Generic.List[object]'
+            $pattern = 'frame times: (\d+) frames, median ([\d.]+) ms, p95 ([\d.]+), p99 ([\d.]+), longest ([\d.]+); (\d+) over 50 ms, (\d+) over 100 ms'
+            $inv = [Globalization.CultureInfo]::InvariantCulture
+            foreach ($line in [IO.File]::ReadLines((Join-Path $folder 'engine.log'))) {
+                if ($line -match $pattern) {
+                    $windows.Add([pscustomobject]@{
+                        frames = [int]$Matches[1]
+                        median_ms = [double]::Parse($Matches[2], $inv)
+                        p95_ms = [double]::Parse($Matches[3], $inv)
+                        p99_ms = [double]::Parse($Matches[4], $inv)
+                        longest_ms = [double]::Parse($Matches[5], $inv)
+                        over_50ms = [int]$Matches[6]
+                        over_100ms = [int]$Matches[7]
+                    })
+                }
+            }
+            $summary = [ordered]@{
+                scope = 'Full supplied engine log, not necessarily the sampling interval'
+                windows = $windows.Count
+                frames = ($windows | Measure-Object -Property frames -Sum).Sum
+                worst_window_p95_ms = ($windows | Measure-Object -Property p95_ms -Maximum).Maximum
+                worst_window_p99_ms = ($windows | Measure-Object -Property p99_ms -Maximum).Maximum
+                longest_ms = ($windows | Measure-Object -Property longest_ms -Maximum).Maximum
+                over_50ms = ($windows | Measure-Object -Property over_50ms -Sum).Sum
+                over_100ms = ($windows | Measure-Object -Property over_100ms -Sum).Sum
+            }
+            if ($windows.Count -gt 0) {
+                $windows | Export-Csv -LiteralPath (Join-Path $folder 'frame-windows.csv') -NoTypeInformation -Encoding UTF8
+            }
+            [IO.File]::WriteAllText((Join-Path $folder 'frame-summary.json'), ($summary | ConvertTo-Json -Depth 3), $utf8)
+        } catch { $manifest['frame_summary_error'] = $_.Exception.Message }
+    }
     [IO.File]::WriteAllText((Join-Path $folder 'manifest.json'), ($manifest | ConvertTo-Json -Depth 6), $utf8)
     Write-Host "Local results: $folder"
 }
