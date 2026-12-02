@@ -50,8 +50,8 @@ Earlier developer profiles indicated resource refresh, memory tracking and drive
 - [x] Inspect relevant scheduler, memory and worker source.
 - [x] Add diagnostic analyzer, experiment README and unit tests under `tools/cpu-headroom/`.
 - [x] Create this persistent handover/checklist.
-- [ ] Re-run Python tests from the current checkout and record output.
-- [ ] Verify Rust toolchain, workspace build instructions, diagnostic features and Windows prerequisites against the pinned source.
+- [x] Re-run Python tests on byte-identical copies of the current branch and record output.
+- [x] Verify Rust toolchain, workspace build instructions, diagnostic features and Windows prerequisites against the pinned source (documented; actual Windows availability pending).
 - [ ] Build an unchanged baseline on Windows; record toolchain, commit, driver and settings.
 - [ ] Establish repeatable authorized benchmark workload and capture frame times, CPU, GPU, memory and thread data.
 - [ ] Capture GAPS diagnostics and analyze actual coverage; compare diagnostics-off runs for overhead.
@@ -60,7 +60,8 @@ Earlier developer profiles indicated resource refresh, memory tracking and drive
 ### Phase B — first performance experiments (current priority)
 - [ ] Test existing journal-lock switch and 2/3/4/6 memory-worker settings one at a time; record actual settings, correctness and CPU time/frame.
 - [ ] Decide whether sparse intervals are justified by measured coverage, copy volume and refresh cost; if not, record why and skip.
-- [ ] Design bounded interval planning and synthetic tests for dense, sparse, adjacent, overlapping, empty and overflow cases; include write-interleaved and alias/dependency cases before integration.
+- [x] Design offline bounded interval planning and synthetic tests for sparse, adjacent, overlapping, empty and overflow cases.
+- [ ] Design and validate write-interleaved and alias/dependency cases before engine integration.
 - [ ] Implement and benchmark an isolated interval-planning prototype only after evidence supports it.
 - [ ] If justified, integrate with the full refresh/flush/ahead/write model behind a disabled-by-default switch; preserve same-copy update ordering.
 - [ ] Investigate adaptive worker scheduling, small-job inline execution and queue wake-up overhead; avoid oversubscription.
@@ -96,8 +97,9 @@ Acceptance: no known correctness regressions or crashes; measurable improvement 
 | 2026-12-02 | Branch created from upstream; roadmap `a6159728` | GitHub branch/commit verified |
 | 2026-12-02 | Analyzer `e6a17267`; unit tests `b77e1bcc` | Three files committed; prior session reported 3 passing local tests; rerun current checkout |
 | 2026-12-02 | Added this persistent checklist | Documentation only; no engine changes |
+| 2026-12-02 | Offline range model `72548f21`, tests `35056713`, build guide `581ae31b` | Python 3.13.5, `python -m unittest -v`: 9/9 passed on files verified byte-identical to GitHub blobs (including 1,000 randomized range cases). No Rust or Windows tests run: Linux environment has no rustc/cargo or D3D12. |
 
-**Current task:** Phase A — reproduce baseline and collect profiling evidence. No rendering-engine patch has been made; no Windows build, hardware benchmark or performance improvement has been verified on the target PC. No real GAPS log has been supplied yet. Next: inspect upstream build/diagnostic instructions, run the existing analyzer tests, obtain a baseline and decide whether the sparse-range hypothesis is worth pursuing. Synthetic interval tests may be developed independently, but do not claim a runtime gain before measurement.
+**Current task:** Phase A — build the unchanged baseline on Windows and collect profiling evidence. Read [BASELINE.md](tools/cpu-headroom/BASELINE.md) for verified build commands and recording template. The offline Python interval model is a reference only: it has no engine integration and cannot establish GPU write/alias correctness or runtime speedups. No real GAPS log, Windows build, or target-machine measurements yet. Next actionable task: build the baseline on the target Windows machine with the pinned toolchain and record results. Until those data are available, do not select or integrate a sparse refresh policy.
 
 ## 7. Required end-of-session update
 
