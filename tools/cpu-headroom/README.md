@@ -35,3 +35,19 @@ Hold authorized workload, driver, warmed cache, render settings, duration and FP
 Keep VICTORY_WIDE_SPIN=0 and VICTORY_PASSES_HOT=0 in all runs. Record rendered FPS, p95/p99 frame time, CPU time per frame, system CPU use, GPU use, commit memory, texture defects, responsiveness, freezes and crashes. Target 33.33 ms frame pacing; report excursions rather than average FPS alone.
 
 If coverage savings are substantial, prototype bounded intervals per copy, serialize same-copy updates, preserve write and alias boundaries, and test dense, sparse, overlapping and write-interleaved cases. Do not alter synchronization until correctness tests and measurements justify it.
+
+
+## Standalone performance recorder
+
+record-performance.ps1 is a local-only Windows PowerShell sampler for a selected, authorized running process. It does not launch or modify the process, change settings, upload files, or require Python. Use a normal PowerShell window; choose the PID from Task Manager's Details tab. Example (replace 1234 with the actual PID):
+
+    .\record-performance.ps1 -ProcessId 1234 -Seconds 120 -Interval 2 -Label baseline
+
+Optionally add -EngineLog followed by the literal path to the existing text log. The entire log is copied locally, and frame-time reporting covers that entire snapshot, not just the sampling interval. Use a fresh log for each test. Use -SkipGpu to omit GPU counters if unavailable or too costly.
+
+Results are stored under %LOCALAPPDATA%\FoxhoundPerf in a unique folder:
+- samples.jsonl: timestamps, process CPU seconds and machine-normalized CPU %, working/private bytes, logical CPU utilization, RAM, available per-process GPU engine counters and per-adapter/process memory.
+- manifest.json: duration, actual sample count, missing-counter errors, label and recorder environment switches (not necessarily the monitored process's environment).
+- engine.log: optional local snapshot. frame-windows.csv and frame-summary.json summarize recognized frame-time windows, not global percentiles or rendered FPS.
+
+GPU engine percentages are separate engines, not additive; missing counters are not zero. Sampling overhead is reported and may stretch the requested interval. Compare recorder-on and recorder-off if measuring small gains. Never publish raw logs containing private paths, title content or identifiers; inspect and sanitize before sharing. The smoke test exercises a synthetic log and a running PowerShell process on Windows with GPU counters disabled. Actual GPU counter availability and overhead require target-PC validation.
