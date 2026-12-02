@@ -62,3 +62,21 @@ For local synthetic validation, run from repository root in PowerShell:
     Remove-Item Env:VICTORY_WIDE_BATCH_COUNT
 
 The upstream ignored pass_overhead benchmark can be run in separate processes with each setting using cargo test --locked --release -p victory-gpu pass_overhead -- --ignored --nocapture --test-threads=1. Repeat and compare; it is a synthetic scheduler benchmark, not an FPS prediction. Rollback: unset VICTORY_WIDE_BATCH_COUNT or set it to 0. Do not combine with other changes until isolated results are recorded.
+
+## Experiment 03 — inline empty and single work batches
+
+Commit 7fe34260 changes wide_each and wide_chunks in shadow.rs. VICTORY_WIDE_INLINE_SMALL=1 bypasses counter/work Arc and job wrapper construction for zero or one piece (wide_chunks already returned for zero). No new parallelism, memory access, GPU synchronization or rendering behavior is intended. The original wide() path already executed a single job on the submitting thread, including propagation of panic. Multi-piece batches still use the original worker pool. The switch is off by default.
+
+Validation workflow commit 84d0f713 adds separate inline-only and combined test processes. The indexed_work_covers_every_item test checks exact per-index coverage for zero, one, multiple and mixed first/second batches, including normalized zero chunk size and partial final chunks.
+
+For synthetic tests, keep the first queue experiment disabled and compare separate processes:
+
+    $env:VICTORY_WIDE_BATCH_COUNT = '0'
+    $env:VICTORY_WIDE_INLINE_SMALL = '0'
+    cargo test --locked --release -p victory-gpu wide_tests -- --test-threads=1
+    $env:VICTORY_WIDE_INLINE_SMALL = '1'
+    cargo test --locked --release -p victory-gpu wide_tests -- --test-threads=1
+
+Unset both variables after the tests. In any subsequent authorized workload benchmark, test baseline, batch-count only, inline-small only and both only after the individual cases pass. Keep the earlier successful artifact as the control. The benefit is hypothetical; frequency of small batches and allocation savings must be measured. Do not infer FPS gains from source inspection.
+
+Status at commit: source change and test committed; compilation, new tests and performance results pending.
