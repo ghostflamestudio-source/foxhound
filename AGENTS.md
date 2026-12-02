@@ -128,7 +128,10 @@ Acceptance: no known correctness regressions or crashes; measurable improvement 
 | 2026-12-02 | Synthetic scheduler benchmark workflow a9f35c7a | Three alternating A/B repetitions of existing ignored pass_overhead test, four workers, inline-small off; uploads timings and runner metadata. Runs on hosted Windows CPU, not target hardware. Timing results pending. Does not isolate inline-small or retirement reuse. |
 | 2026-12-02 | Source split 192f9ad1 | Extracted 13 host test modules and lower tests plus packing helpers. UTF-8 sizes host.rs 642401 and lower.rs 653994, both below 655360; policy unchanged. Compilation and full policy test pending. lower.rs has little headroom. No engine performance gains claimed. |
 
-**Current task:** Inspect CI on the newest branch revision; verify source split, full asset policy and synthetic benchmark logs. Keep verified package 15598219277 and recorder 15597923286 as controls until new builds pass. Then establish repeatable authorized target-PC baseline with all experimental switches disabled; measure the three experiments separately. No target FPS or actual GAPS measurements yet.
+| 2026-12-02 | Build 04, revision 893fa1dc | Standard CI 46878940769 and Windows validation 46878940793 both passed; package 15603431506, recorder 15600903282, synthetic timings 15602112435. Median mean sleeping overhead original 46.0 us vs batch count 46.1 us; hot original 23.8 us vs batch count 23.0 us. No meaningful queue-count gain or target FPS measured. |
+| 2026-12-02 | Architectural audit 1353ac28 | See [ARCHITECTURE-AUDIT.md](tools/cpu-headroom/ARCHITECTURE-AUDIT.md). Ranked scheduler, journal, refresh, workers and cache. Static inspection only; no engine changes. |
+
+**Current task:** Collect repeatable authorized target-PC baseline with experimental switches disabled and separate cold/warm cache states; run existing diagnostics and rank critical-path costs. Synthetic worker contention benchmark is the next independent CI experiment. Keep Build 03 and Build 04 as controls; no backend rewrite or cache bypass without evidence.
 
 ## 7. Required end-of-session update
 
