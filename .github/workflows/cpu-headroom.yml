@@ -29,6 +29,16 @@ jobs:
         env:
           VICTORY_WIDE_BATCH_COUNT: '1'
         run: cargo test --locked --release -p victory-gpu wide_tests -- --test-threads=1
+      - name: Worker tests, inline small batches only
+        env:
+          VICTORY_WIDE_BATCH_COUNT: '0'
+          VICTORY_WIDE_INLINE_SMALL: '1'
+        run: cargo test --locked --release -p victory-gpu wide_tests -- --test-threads=1
+      - name: Worker tests, both experiments
+        env:
+          VICTORY_WIDE_BATCH_COUNT: '1'
+          VICTORY_WIDE_INLINE_SMALL: '1'
+        run: cargo test --locked --release -p victory-gpu wide_tests -- --test-threads=1
       - name: Build diagnostic engine
         run: cargo build --locked --profile diag -p victory --features diagnostics
       - name: Build distribution package
