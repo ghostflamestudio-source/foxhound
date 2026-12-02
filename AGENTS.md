@@ -68,7 +68,9 @@ Earlier developer profiles indicated resource refresh, memory tracking and drive
 - [ ] Design and validate write-interleaved and alias/dependency cases before engine integration.
 - [ ] Implement and benchmark an isolated interval-planning prototype only after evidence supports it.
 - [ ] If justified, integrate with the full refresh/flush/ahead/write model behind a disabled-by-default switch; preserve same-copy update ordering.
-- [ ] Investigate adaptive worker scheduling, small-job inline execution and queue wake-up overhead; avoid oversubscription.
+- [x] Implement a separate opt-in inline path for empty/single-piece batches in wide_each and wide_chunks; add coverage tests.
+- [ ] Validate inline-small and combined worker switch states in Windows CI; benchmark on target hardware.
+- [ ] Investigate adaptive worker scheduling and queue wake-up overhead; avoid oversubscription.
 - [ ] Compare correctness, rendered FPS, CPU work/frame, p95/p99 and memory; keep only changes that meet acceptance criteria.
 
 ### Phase C — further measured bottlenecks
@@ -110,7 +112,9 @@ Acceptance: no known correctness regressions or crashes; measurable improvement 
 | 2026-12-02 | [Standard CI run 46860714396](https://github.com/ghostflamestudio-source/foxhound/actions/runs/46860714396) | Both Clippy checks passed; GPU crate 620 passed, 38 ignored. Workspace asset-policy test failed on two unchanged upstream oversized Rust source files (`host.rs`, `lower.rs`); do not weaken the policy. |
 | 2026-12-02 | Owner revised goal to local console-like gameplay; no streaming | Updated objectives and acceptance criteria. Documentation only; no new engine behavior. |
 
-**Current task:** Establish target-PC gameplay baseline using the successfully compiled artifact with the experimental worker switch disabled. Read [BASELINE.md](tools/cpu-headroom/BASELINE.md) for recording instructions. No real GAPS log or target-machine FPS measurements yet. The offline interval model remains unintegrated. Next actionable task: record a repeatable authorized gameplay baseline, then compare the worker switch in isolation. Do not integrate sparse refreshes until actual profiling supports them. The workspace policy failure remains open.
+| 2026-12-02 | Engine experiment 03 `7fe34260`, `shadow.rs` `wide_each` / `wide_chunks`, `VICTORY_WIDE_INLINE_SMALL=1`; workflow `84d0f713`; A/B instructions `816ec647` | Source and tests committed. Windows validation pending. No performance measured. First successful artifact remains the control. |
+
+**Current task:** Establish target-PC gameplay baseline using the successfully compiled artifact with the experimental worker switch disabled. Read [BASELINE.md](tools/cpu-headroom/BASELINE.md) for recording instructions. No real GAPS log or target-machine FPS measurements yet. The offline interval model remains unintegrated. Next actionable task: inspect the new Windows CI result for all four switch combinations; retain the first artifact for target-PC baseline testing. Then record a repeatable authorized gameplay baseline and compare the two experiments individually. Do not integrate sparse refreshes until actual profiling supports them. The workspace policy failure remains open.
 
 ## 7. Required end-of-session update
 
