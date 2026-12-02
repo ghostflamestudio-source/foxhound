@@ -1,6 +1,6 @@
 # Baseline build and experiment preparation
 
-Verified against starting revision 4114bdccdae9b98bcd95d991dd0c193a959fd694 (2026-12-02). These are inspected build instructions, not a successful Windows build.
+Verified against starting revision 4114bdccdae9b98bcd95d991dd0c193a959fd694 (2026-12-02). Windows validation run 46860714277 subsequently compiled both diagnostic and distribution packages at revision b0c4a1c0f7ed11ab6631fbafeae384925170a808. The target PC has not yet been benchmarked.
 
 ## Prerequisites
 
@@ -34,11 +34,18 @@ Unit tests cover empty/zero ranges, overlap, adjacency, sparse ranges, bounded p
 
 Record a new row for each run, including failed runs. Keep logs locally and publish only sanitized statistics.
 
-| Revision | Build profile | Driver | Workload | Switches | Rendered FPS | Median/p95/p99 ms | CPU ms/frame | GPU ms/frame | Peak RAM/VRAM | Capture drops | Notes |
+| Revision | Build profile | Driver | Workload | Switches | Rendered FPS | Median/p95/p99 ms | CPU ms/frame | GPU ms/frame | Peak RAM/VRAM | Texture/frame pacing defects | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Pending | | | | | | | | | | | |
 
-First run unchanged engine, warmed caches, fixed workload. Then collect a diagnostic run separately. See README.md in this folder for the experiment matrix. If the evidence does not support sparse ranges, stop pursuing them and profile the next measured cost.
+First run the experimental build with its switch disabled, warmed caches, fixed authorized workload and 30 FPS cap. Use 1080p output and Series S-like visual quality as the initial target; no streaming or capture requirement. Record render resolution and upscaler separately. Compare identical visual settings; do not count generated frames. Then collect a diagnostic run separately. See README.md in this folder for the experiment matrix. If the evidence does not support sparse ranges, stop pursuing them and profile the next measured cost.
+
+## Verified first Windows artifact
+
+- [Successful validation run 46860714277](https://github.com/ghostflamestudio-source/foxhound/actions/runs/46860714277)
+- [Windows artifact 15594941120](https://github.com/ghostflamestudio-source/foxhound/actions/runs/46860714277/artifacts/15594941120), expires 2026-12-09; revision b0c4a1c0.
+- Distribution ZIP SHA-256 from build log: 6F30F5DD56C3D5331A02F6F2BE13577F68900482DAC145D5A2F839EB522B0BF7.
+- 9 Python tests and 5 worker tests in each switch state passed; one worker benchmark ignored in each state. Standard CI passed both Clippy checks and 620 GPU tests but failed the upstream source-file size policy. No runtime performance measurements yet.
 
 ## Experiment 02 — worker queue accounting
 
