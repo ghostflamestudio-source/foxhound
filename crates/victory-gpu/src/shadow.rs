@@ -2583,6 +2583,13 @@ fn workers() -> &'static Workers {
     workers
 }
 
+/// Experimental: publish the count of a batch once under the queue lock.
+/// Disabled by default for A/B testing; affects only queue accounting.
+fn wide_batch_count() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_WIDE_BATCH_COUNT").is_some_and(|v| v == "1"))
+}
+
 /// Runs `jobs` on the kept threads and on this one, and returns when all
 /// of them are done. The jobs copy and compare memory; one that panics is
 /// counted done and said.
@@ -2602,11 +2609,15 @@ fn wide(jobs: Vec<Job>) {
     // takes what nobody took.
     let wake = (jobs.len() - 1).min(wide_threads());
     let left = Arc::new((Mutex::new(jobs.len()), std::sync::Condvar::new()));
+    let batch_count = wide_batch_count();
     {
         let mut queue = workers.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        let count = jobs.len();
         for job in jobs {
             let left = left.clone();
-            workers.there.fetch_add(1, Ordering::AcqRel);
+            if !batch_count {
+                workers.there.fetch_add(1, Ordering::AcqRel);
+            }
             queue.push_back(Box::new(move || {
                 // A job that panics is counted done all the same: on a kept
                 // thread the count stayed above zero for good, and the
@@ -2627,6 +2638,12 @@ fn wide(jobs: Vec<Job>) {
                     left.1.notify_all();
                 }
             }));
+        }
+        // The queue is still locked: no consumer can pop these new jobs
+        // until their count has been published. Existing consumers may
+        // finish older claims independently. Keep the original wake policy.
+        if batch_count {
+            workers.there.fetch_add(count, Ordering::AcqRel);
         }
     }
     if wake >= wide_threads() {
@@ -3034,6 +3051,27 @@ mod wide_tests {
             wide(jobs);
             assert_eq!(ran.load(Ordering::Relaxed), n * (n + 1) / 2, "{n} jobs");
         }
+    }
+
+    /// Concurrent callers may consume each other's jobs, but each batch
+    /// must complete exactly once before its caller returns.
+    #[test]
+    fn concurrent_wide_batches_complete_exactly_once() {
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for n in [2usize, 7, 32, 257] {
+                        let counts = Arc::new((0..n).map(|_| AtomicUsize::new(0)).collect::<Vec<_>>());
+                        let jobs = (0..n).map(|i| {
+                            let counts = counts.clone();
+                            Box::new(move || { counts[i].fetch_add(1, Ordering::Relaxed); }) as Job
+                        }).collect();
+                        wide(jobs);
+                        assert!(counts.iter().all(|c| c.load(Ordering::Relaxed) == 1));
+                    }
+                });
+            }
+        });
     }
 
     /// Copies cut into jobs copy every byte once: long ones, short ones
