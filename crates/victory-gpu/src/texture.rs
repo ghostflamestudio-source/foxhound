@@ -2301,6 +2301,13 @@ impl Staging {
                 linear.fill(0);
                 continue;
             }
+            // The experimental path is restricted to a whole, single ordinary
+            // 2D subresource. The CPU staging buffer remains the upload source.
+            if !self.on_demand && self.footprints.len() == 1 && mip == 0 && slice == 0
+                && f.Depth == 1 && crate::gpu_prepare::try_detile(&self.layout, tiled, linear, pitch)
+            {
+                continue;
+            }
             if let Err(e) =
                 self.layout
                     .detile(tiled, mip, slice, linear, pitch, pitch * rows as usize)
