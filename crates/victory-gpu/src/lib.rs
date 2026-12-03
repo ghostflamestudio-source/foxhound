@@ -53,6 +53,8 @@ mod heap;
 mod heap_marks;
 #[cfg(windows)]
 mod host;
+#[cfg(windows)]
+mod gpu_prepare;
 /// Hardware ray tracing (`VICTORY_HW_RT=1`, off).
 pub mod hwrt;
 #[cfg(windows)]
