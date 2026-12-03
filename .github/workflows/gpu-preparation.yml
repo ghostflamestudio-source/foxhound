@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [performance/gpu-preparation]
+    branches: [performance/gpu-preparation-integrated]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   windows:
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'performance/gpu-preparation')
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'performance/gpu-preparation-integrated')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
