@@ -71,7 +71,7 @@ impl Plan {
         for y in 0..m.height {
             offsets.push(u32::try_from(layout.offset(0, 0, y, 0).ok()?).ok()?);
         }
-        if offsets.iter().any(|x| x % 4 != 0) { return None; }
+        if offsets.iter().any(|x| !x.is_multiple_of(4)) { return None; }
         let max_x = *offsets[..m.width as usize].iter().max()? as u64;
         let max_y = *offsets[m.width as usize..].iter().max()? as u64;
         if max_x + max_y + 4 > input as u64 { return None; }
@@ -234,6 +234,7 @@ pub(crate) fn try_detile(layout: &Layout, tiled: &[u8], output: &mut [u8], pitch
     // No worker waits for another worker's GPU preparation. CPU fallback
     // is cheaper than building a new contention point.
     let Ok(mut slot) = POOL.try_lock() else { return false };
+    if FAILED.load(Relaxed) { return false; }
     let Some([budget, used, _, _]) = host.video_memory() else { return false };
     let need = MARGIN + if slot.is_none() { CAP * 2 } else { 0 };
     if budget.saturating_sub(used) < need {
