@@ -1,0 +1,45 @@
+name: GPU preparation validation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [performance/gpu-preparation-integrated]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gpu-preparation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'performance/gpu-preparation-integrated')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build standalone D3D12 benchmark (MSVC x64)
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          mkdir gpu-preparation-artifact
+          cl /nologo /std:c++17 /O2 /EHsc /W4 tools\gpu-preparation\detile-bench.cpp /Fe:gpu-preparation-artifact\detile-bench.exe /link d3d12.lib dxgi.lib d3dcompiler.lib
+          if errorlevel 1 exit /b 1
+      - name: WARP software correctness, every size and both paths
+        shell: pwsh
+        run: |
+          & .\gpu-preparation-artifact\detile-bench.exe --warp 2>&1 | Tee-Object -FilePath .\gpu-preparation-artifact\warp-validation.txt
+          if ($LASTEXITCODE -ne 0) { throw 'WARP validation failed' }
+          $log = Get-Content -Raw .\gpu-preparation-artifact\warp-validation.txt
+          if ($log -notmatch 'passed=5 skipped=0 backend=WARP') { throw 'Missing case completion' }
+          if ([regex]::Matches($log,'verified=1').Count -ne 40) { throw 'Missing verified A/B samples' }
+      - name: Copy benchmark documentation
+        shell: pwsh
+        run: Copy-Item tools/gpu-preparation/README.md gpu-preparation-artifact/
+      - name: Upload test executable and software correctness results
+        uses: actions/upload-artifact@v4
+        with:
+          name: foxhound-gpu-preparation-benchmark
+          path: gpu-preparation-artifact/
+          if-no-files-found: error
+          retention-days: 7

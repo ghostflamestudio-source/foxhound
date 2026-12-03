@@ -2941,6 +2941,12 @@ const STALE_CHECKS: usize = 1024;
 /// and their bytes.
 pub(crate) static STALE_GONE: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
+/// Keep the pending allocation and order; only move ready entries out.
+#[cfg(any(windows, test))]
+fn extract_ready<T>(pending: &mut Vec<T>, mut ready: impl FnMut(&T) -> bool) -> Vec<T> {
+    pending.extract_if(.., |item| ready(item)).collect()
+}
+
 /// Lets go of the host copies of textures the title fills that nothing
 /// names any more: placed textures were never released (one host texture
 /// per address and description ever viewed: 18,639 of them, 2.5 GB, after
@@ -2975,9 +2981,16 @@ pub(crate) fn let_go_idle() {
     // Copies replaced by ones with more levels, as any let go.
     {
         let mut replaced = REPLACED.lock().unwrap_or_else(|e| e.into_inner());
-        let (gone, keep): (Vec<_>, Vec<_>) =
-            replaced.drain(..).partition(|(at, _)| crate::host::long_ago(*at, 1000, IDLE_FRAMES));
-        *replaced = keep;
+        static REUSE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let reuse = *REUSE.get_or_init(|| std::env::var_os("VICTORY_RETIRED_REUSE").is_some_and(|v| v == "1"));
+        let gone = if reuse {
+            extract_ready(&mut replaced, |(at, _)| crate::host::long_ago(*at, 1000, IDLE_FRAMES))
+        } else {
+            let (gone, keep): (Vec<_>, Vec<_>) =
+                replaced.drain(..).partition(|(at, _)| crate::host::long_ago(*at, 1000, IDLE_FRAMES));
+            *replaced = keep;
+            gone
+        };
         drop(replaced);
         for (_, made) in gone {
             crate::host::retire(made);
@@ -5026,6 +5039,29 @@ pub(crate) fn test_buffer(width: u64) -> This {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retired_reuse_preserves_order_and_capacity() {
+        let mut pending = Vec::with_capacity(32);
+        pending.extend([1, 2, 3, 4, 5, 6]);
+        let capacity = pending.capacity();
+        let mut checked = 0;
+        let ready = extract_ready(&mut pending, |n| {
+            checked += 1;
+            n % 2 == 0
+        });
+        assert_eq!(checked, 6);
+        assert_eq!(ready, [2, 4, 6]);
+        assert_eq!(pending, [1, 3, 5]);
+        assert_eq!(pending.capacity(), capacity);
+        assert!(extract_ready(&mut pending, |_| false).is_empty());
+        assert_eq!(pending, [1, 3, 5]);
+        assert_eq!(pending.capacity(), capacity);
+        assert_eq!(extract_ready(&mut pending, |_| true), [1, 3, 5]);
+        assert!(pending.is_empty());
+        assert_eq!(pending.capacity(), capacity);
+        assert!(extract_ready(&mut pending, |_| panic!("empty batch")).is_empty());
+    }
 
     /// A read back of a box lands its rows and slices at the destination's
     /// corner, at the title's pitches; whole blocks of a compressed format;
