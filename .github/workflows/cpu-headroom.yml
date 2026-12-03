@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   windows:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'performance/cpu-headroom'
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'performance/cpu-headroom' || github.head_ref == 'performance/gpu-preparation')
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -72,6 +72,12 @@ jobs:
           retention-days: 7
       - name: Texture retirement storage tests
         run: cargo test --locked --release -p victory-gpu retired_reuse_preserves_order_and_capacity -- --test-threads=1
+      - name: Full GPU crate test suite with all three experiments enabled
+        env:
+          VICTORY_WIDE_BATCH_COUNT: '1'
+          VICTORY_WIDE_INLINE_SMALL: '1'
+          VICTORY_RETIRED_REUSE: '1'
+        run: cargo test --locked --release -p victory-gpu -- --test-threads=1
       - name: Performance recorder smoke test
         shell: powershell
         run: |
