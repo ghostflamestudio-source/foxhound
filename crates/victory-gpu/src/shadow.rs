@@ -2583,6 +2583,13 @@ fn workers() -> &'static Workers {
     workers
 }
 
+/// Experimental: publish the count of a batch once under the queue lock.
+/// Disabled by default for A/B testing; affects only queue accounting.
+fn wide_batch_count() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_WIDE_BATCH_COUNT").is_some_and(|v| v == "1"))
+}
+
 /// Runs `jobs` on the kept threads and on this one, and returns when all
 /// of them are done. The jobs copy and compare memory; one that panics is
 /// counted done and said.
@@ -2602,11 +2609,15 @@ fn wide(jobs: Vec<Job>) {
     // takes what nobody took.
     let wake = (jobs.len() - 1).min(wide_threads());
     let left = Arc::new((Mutex::new(jobs.len()), std::sync::Condvar::new()));
+    let batch_count = wide_batch_count();
     {
         let mut queue = workers.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        let count = jobs.len();
         for job in jobs {
             let left = left.clone();
-            workers.there.fetch_add(1, Ordering::AcqRel);
+            if !batch_count {
+                workers.there.fetch_add(1, Ordering::AcqRel);
+            }
             queue.push_back(Box::new(move || {
                 // A job that panics is counted done all the same: on a kept
                 // thread the count stayed above zero for good, and the
@@ -2627,6 +2638,12 @@ fn wide(jobs: Vec<Job>) {
                     left.1.notify_all();
                 }
             }));
+        }
+        // The queue is still locked: no consumer can pop these new jobs
+        // until their count has been published. Existing consumers may
+        // finish older claims independently. Keep the original wake policy.
+        if batch_count {
+            workers.there.fetch_add(count, Ordering::AcqRel);
         }
     }
     if wake >= wide_threads() {
@@ -2657,10 +2674,25 @@ pub(crate) fn wide_run(jobs: Vec<Box<dyn FnOnce() + Send>>) {
     wide(jobs);
 }
 
+/// Experimental: avoid constructing the parallel job machinery when the
+/// work would run on the calling thread anyway. Off by default for A/B.
+fn wide_inline_small() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_WIDE_INLINE_SMALL").is_some_and(|v| v == "1"))
+}
+
 /// Calls `work` with every number under `n`, on the kept threads and on
 /// this one, the next number to whichever is free: for thousands of small
 /// pieces of work, where a job each ([`wide`]) is mostly the jobs' queue.
 pub(crate) fn wide_each(n: usize, work: impl Fn(usize) + Send + Sync + 'static) {
+    // wide() already executes a single job on this thread. Avoid its
+    // wrapper, shared counter and reference-counted work allocations.
+    if n <= 1 && wide_inline_small() {
+        if n == 1 {
+            work(0);
+        }
+        return;
+    }
     let next = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let work = Arc::new(work);
     let threads = (wide_threads() + 1).min(n);
@@ -2693,6 +2725,14 @@ pub(crate) fn wide_chunks(
     let chunk = chunk.max(1);
     let jobs_needed = first_n + second_n.div_ceil(chunk);
     if jobs_needed == 0 {
+        return;
+    }
+    if jobs_needed == 1 && wide_inline_small() {
+        if first_n == 1 {
+            first(0);
+        } else {
+            second(0, second_n);
+        }
         return;
     }
     let next_first = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -3033,6 +3073,55 @@ mod wide_tests {
                 .collect();
             wide(jobs);
             assert_eq!(ran.load(Ordering::Relaxed), n * (n + 1) / 2, "{n} jobs");
+        }
+    }
+
+    /// Concurrent callers may consume each other's jobs, but each batch
+    /// must complete exactly once before its caller returns.
+    #[test]
+    fn concurrent_wide_batches_complete_exactly_once() {
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for n in [2usize, 7, 32, 257] {
+                        let counts = Arc::new((0..n).map(|_| AtomicUsize::new(0)).collect::<Vec<_>>());
+                        let jobs = (0..n).map(|i| {
+                            let counts = counts.clone();
+                            Box::new(move || { counts[i].fetch_add(1, Ordering::Relaxed); }) as Job
+                        }).collect();
+                        wide(jobs);
+                        assert!(counts.iter().all(|c| c.load(Ordering::Relaxed) == 1));
+                    }
+                });
+            }
+        });
+    }
+
+    /// Empty, single-item and mixed batches must cover each index once.
+    /// Run with both settings of VICTORY_WIDE_INLINE_SMALL in separate processes.
+    #[test]
+    fn indexed_work_covers_every_item() {
+        for n in [0usize, 1, 2, 129] {
+            let seen = Arc::new((0..n).map(|_| AtomicUsize::new(0)).collect::<Vec<_>>());
+            let counts = seen.clone();
+            super::wide_each(n, move |i| {
+                counts[i].fetch_add(1, Ordering::Relaxed);
+            });
+            assert!(seen.iter().all(|c| c.load(Ordering::Relaxed) == 1));
+        }
+        for (first_n, second_n, chunk) in [(0usize, 0usize, 0usize), (1, 0, 4), (0, 1, 0), (0, 7, 8), (0, 8, 8), (0, 9, 8), (1, 1, 8), (3, 129, 128)] {
+            let a = Arc::new((0..first_n).map(|_| AtomicUsize::new(0)).collect::<Vec<_>>());
+            let b = Arc::new((0..second_n).map(|_| AtomicUsize::new(0)).collect::<Vec<_>>());
+            let (aa, bb) = (a.clone(), b.clone());
+            super::wide_chunks(first_n, move |i| {
+                aa[i].fetch_add(1, Ordering::Relaxed);
+            }, second_n, chunk, move |start, end| {
+                assert!(start < end);
+                for c in &bb[start..end] {
+                    c.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+            assert!(a.iter().chain(b.iter()).all(|c| c.load(Ordering::Relaxed) == 1));
         }
     }
 
