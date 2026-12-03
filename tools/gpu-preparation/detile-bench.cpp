@@ -114,7 +114,9 @@ struct Context {
         }
         DXGI_ADAPTER_DESC1 desc{};
         HR(adapter->GetDesc1(&desc));
-        std::wcout << L"adapter=" << desc.Description << L"\n";
+        char adapter_name[512]{};
+        WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, adapter_name, sizeof(adapter_name), nullptr, nullptr);
+        std::cout << "adapter=" << adapter_name << '\n';
         D3D12_COMMAND_QUEUE_DESC q{};
         q.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
         HR(device->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)));
@@ -212,8 +214,8 @@ bool run_case(Context& c, uint32_t w, uint32_t h, unsigned reps) {
         return false;
     }
     std::vector<uint32_t> tiled(n);
-    auto input = c.buffer(bytes, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COPY_DEST);
-    auto output = c.buffer(bytes, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COPY_DEST, true);
+    auto input = c.buffer(bytes, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON);
+    auto output = c.buffer(bytes, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON, true);
     auto upload = c.buffer(bytes, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ);
     auto readback = c.buffer(bytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
     void* mapped = nullptr;
@@ -228,9 +230,10 @@ bool run_case(Context& c, uint32_t w, uint32_t h, unsigned reps) {
         const double prep = elapsed(start);
         c.begin();
         if (gpu) {
+            c.transition(input.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
             c.list->CopyBufferRegion(input.Get(),0,upload.Get(),0,bytes);
             c.transition(input.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            c.transition(output.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            c.transition(output.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             c.list->SetComputeRootSignature(c.root.Get());
             c.list->SetPipelineState(c.pipeline.Get());
             c.list->SetComputeRootShaderResourceView(0,input->GetGPUVirtualAddress());
@@ -238,18 +241,20 @@ bool run_case(Context& c, uint32_t w, uint32_t h, unsigned reps) {
             uint32_t dims[]{w,h};
             c.list->SetComputeRoot32BitConstants(2,2,dims,0);
             c.list->Dispatch((w+15)/16,(h+15)/16,1);
-            c.transition(input.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
-            c.transition(output.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            c.transition(input.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
+            c.transition(output.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
         } else {
+            c.transition(output.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
             c.list->CopyBufferRegion(output.Get(),0,upload.Get(),0,bytes);
-            c.transition(output.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            c.transition(output.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
         }
         c.finish();
         const double total = elapsed(start);
         // Readback is solely a correctness check; excluded from both timings.
         c.begin();
+        c.transition(output.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
         c.list->CopyBufferRegion(readback.Get(),0,output.Get(),0,bytes);
-        c.transition(output.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+        c.transition(output.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
         c.finish();
         D3D12_RANGE read{0,bytes};
         void* ptr=nullptr; HR(readback->Map(0,&read,&ptr));
