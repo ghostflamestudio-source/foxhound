@@ -153,7 +153,11 @@ pub fn check(path: &str, content: &[u8]) -> Vec<String> {
     let mut problems = Vec::new();
     let name = path.rsplit('/').next().unwrap_or(path);
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-    let allowed = ALLOWED_NAMES.contains(&name)
+    // Our standalone synthetic C++ benchmark is an allowed source type at this
+    // exact path only. All size, content, signature and encoded-data checks
+    // below still apply; this is not an EXCEPTIONS entry.
+    let allowed = path == "tools/gpu-preparation/detile-bench.cpp"
+        || ALLOWED_NAMES.contains(&name)
         || ext
             .as_deref()
             .is_some_and(|e| ALLOWED_EXTENSIONS.contains(&e));
@@ -247,6 +251,16 @@ mod tests {
         assert!(check("crates/x/src/lib.rs", b"fn main() {}\n").is_empty());
         assert!(check(".gitignore", b"/target/\n").is_empty());
         assert!(check(".githooks/pre-commit", b"#!/bin/sh\n").is_empty());
+    }
+
+    #[test]
+    fn synthetic_cpp_source_is_scoped_and_still_checked() {
+        let path = "tools/gpu-preparation/detile-bench.cpp";
+        assert!(check(path, b"int main() { return 0; }\n").is_empty());
+        assert!(!check("other/detile-bench.cpp", b"int main() {}\n").is_empty());
+        assert!(!check(path, b"MZ\x90\0").is_empty());
+        assert!(!check(path, &vec![b' '; 641 * 1024]).is_empty());
+        assert!(!check(path, "A1".repeat(400).as_bytes()).is_empty());
     }
 
     #[test]
