@@ -133,6 +133,10 @@ Acceptance: no known correctness regressions or crashes; measurable improvement 
 
 **Current task:** Collect repeatable authorized target-PC baseline with experimental switches disabled and separate cold/warm cache states; run existing diagnostics and rank critical-path costs. Synthetic worker contention benchmark is the next independent CI experiment. Keep Build 03 and Build 04 as controls; no backend rewrite or cache bypass without evidence.
 
+| 2026-12-03 | Build 05 GPU preparation research branch | Standalone synthetic D3D12 8x8 tile conversion benchmark (05b27b35, state correction 0e94e72d), documentation 805055ed, existing CI matrix plus all-three-on GPU crate tests af5813a1, WARP validation workflow 4f1ee905. No engine modifications. All Windows checks pending; no hardware timing or FPS measured. |
+
+**Build 05 next task:** Check Windows CI, then run the downloadable synthetic benchmark on the intended hardware adapter and compare end-to-end CPU/GPU timings and correctness. Do not integrate detiling into the engine or allocate permanent GPU memory until hardware evidence and existing engine profiling justify it. The prototype uses a generic synthetic layout and is not a console texture decoder. Preserve Build 04 controls and do not merge without owner approval.
+
 ## 7. Required end-of-session update
 
 Before handing off, update the checklist and append a dated entry including:
