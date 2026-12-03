@@ -137,6 +137,10 @@ Acceptance: no known correctness regressions or crashes; measurable improvement 
 
 **Build 05 next task:** Check Windows CI, then run the downloadable synthetic benchmark on the intended hardware adapter and compare end-to-end CPU/GPU timings and correctness. Do not integrate detiling into the engine or allocate permanent GPU memory until hardware evidence and existing engine profiling justify it. The prototype uses a generic synthetic layout and is not a console texture decoder. Preserve Build 04 controls and do not merge without owner approval.
 
+| 2026-12-03 | Build 06 separate integration branch | Added gpu_prepare.rs 331056e3; hooked into Staging::detile 6df5428f; CI 5f7278f6; follow-up 37140b2e. Opt-in GPU conversion with synchronous readback and original CPU fallback, 16 MiB device buffer cap; no title content. Compile/tests pending. No measured performance. Build 05 preserved. |
+
+**Build 06 next task:** Verify integration CI and WARP parity; only after success test authorized workloads with GPU_PREPARE=0 vs 1, confirm logs record actual eligible GPU work and compare frame times. See [integration protocol](tools/gpu-preparation/INTEGRATED.md). No GPU-resident staging redesign yet.
+
 ## 7. Required end-of-session update
 
 Before handing off, update the checklist and append a dated entry including:
